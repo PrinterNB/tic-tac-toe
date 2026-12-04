@@ -1,4 +1,6 @@
-const API_BASE = '/api';
+const apiFetch = OnlineShared.apiFetch;
+const setInviteLinkStatus = OnlineShared.setInviteLinkStatus;
+
 const clientIdKey = 'ttt-online-client-id';
 const usernameKey = 'ttt-online-username';
 const boardSizeKey = 'ttt-online-board-size';
@@ -19,22 +21,25 @@ const createRoomBtn = document.getElementById('create-room-btn');
 const joinCodeBtn = document.getElementById('join-code-btn');
 const joinCodeInput = document.getElementById('join-code-input');
 const generatedCodeBox = document.getElementById('generated-code-box');
-const copyInviteLinkBtn = document.getElementById('copy-invite-link-btn');
-const inviteLinkStatus = document.getElementById('invite-link-status');
 const inviteBanner = document.getElementById('invite-banner');
 const inviteBannerTitle = document.getElementById('invite-banner-title');
 const inviteBannerSubtitle = document.getElementById('invite-banner-subtitle');
 const inviteBannerAccept = document.getElementById('invite-banner-accept');
 const inviteBannerDecline = document.getElementById('invite-banner-decline');
 
-const pendingJoinCode = new URLSearchParams(window.location.search).get('join')?.trim().toUpperCase() || '';
+const joinParams = new URLSearchParams(window.location.search);
+const pendingJoinCode = joinParams.get('join')?.trim().toUpperCase() || '';
+if (pendingJoinCode) {
+    joinParams.delete('join');
+    const remainingQuery = joinParams.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${remainingQuery ? `?${remainingQuery}` : ''}`);
+}
 let activeBannerInviteId = null;
 
 let clientId = getClientId();
 let username = localStorage.getItem(usernameKey) || '';
 let pollTimer = null;
 let heartbeatTimer = null;
-let lobbySocket = null;
 let registered = false;
 
 function getClientId() {
@@ -66,52 +71,14 @@ function setLobbyMessage(message, error = false) {
     lobbyStatus.classList.toggle('error', error);
 }
 
-function setInviteLinkStatus(message, error = false) {
-    if (!inviteLinkStatus) {
-        return;
-    }
-    inviteLinkStatus.textContent = message;
-    inviteLinkStatus.classList.toggle('error', error);
-}
-
 function showUsernameError(message) {
     usernameError.textContent = message;
     usernameError.classList.toggle('error', Boolean(message));
 }
 
-async function apiFetch(path, options = {}) {
-    const response = await fetch(`${API_BASE}${path}`, {
-        headers: {
-            'Content-Type': 'application/json',
-            ...(options.headers || {})
-        },
-        ...options
-    });
-
-    const text = await response.text();
-    let payload = null;
-    if (text) {
-        try {
-            payload = JSON.parse(text);
-        } catch {
-            payload = { message: text };
-        }
-    }
-
-    if (!response.ok) {
-        throw new Error(payload?.error || payload?.message || 'Request failed');
-    }
-
-    return payload;
-}
-
 function setRegisteredUi(isRegistered) {
     usernameCard.classList.toggle('hidden', isRegistered);
     lobbyCard.classList.toggle('hidden', !isRegistered);
-}
-
-function getInviteLink(code) {
-    return `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(code)}`;
 }
 
 function renderInviteBanner(invites) {
@@ -134,42 +101,6 @@ function renderInviteBanner(invites) {
     inviteBannerDecline.onclick = () => respondToInvite(invite.id, false);
 }
 
-function connectLobbySocket() {
-    if (lobbySocket) {
-        try {
-            lobbySocket.close();
-        } catch {
-            // ignore
-        }
-    }
-
-    try {
-        const socketUrl = new URL(`${window.location.origin}/api/lobby/subscribe`);
-        socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:';
-        socketUrl.searchParams.set('clientId', clientId);
-
-        lobbySocket = new WebSocket(socketUrl.toString());
-        lobbySocket.addEventListener('message', (event) => {
-            try {
-                const payload = JSON.parse(event.data);
-                if (payload?.type === 'lobby-updated') {
-                    refreshLobby();
-                }
-            } catch {
-                refreshLobby();
-            }
-        });
-        lobbySocket.addEventListener('close', () => {
-            lobbySocket = null;
-        });
-        lobbySocket.addEventListener('error', () => {
-            lobbySocket = null;
-        });
-    } catch {
-        lobbySocket = null;
-    }
-}
-
 function ensureGameRedirect(state) {
     if (state?.activeRoomId) {
         const params = new URLSearchParams({ roomId: state.activeRoomId, clientId });
@@ -187,15 +118,14 @@ function renderUsers(users) {
 
     usersList.innerHTML = users.map((user) => {
         const statusText = user.roomLabel ? ` · ${user.roomLabel}` : '';
-        const isSelf = user.clientId === clientId;
         const boardSizeLabel = `Board ${user.boardSize || 3}x${user.boardSize || 3}`;
         return `
             <div class="list-row">
                 <div>
                     <strong>${escapeHtml(user.username)}</strong>
-                    <div class="row-subtitle">${isSelf ? 'You' : 'Online'}${statusText} · ${boardSizeLabel}</div>
+                    <div class="row-subtitle">Online${statusText} · ${boardSizeLabel}</div>
                 </div>
-                ${isSelf ? '<span class="pill">You</span>' : `<button class="ghost-btn invite-btn" data-client-id="${escapeHtml(user.clientId)}">Invite</button>`}
+                <button class="ghost-btn invite-btn" data-client-id="${escapeHtml(user.clientId)}">Invite</button>
             </div>
         `;
     }).join('');
@@ -277,14 +207,16 @@ async function registerUsername(event) {
         localStorage.setItem(usernameKey, username);
         syncBoardSizeSelection(getBoardSize());
         showUsernameError('');
+        registered = true;
         setRegisteredUi(true);
         setLobbyMessage(`Signed in as ${username}.`);
-        connectLobbySocket();
         await refreshLobby();
+        startPolling();
+
         if (pendingJoinCode) {
             joinCodeInput.value = pendingJoinCode;
+            await joinRoomByCode();
         }
-        startPolling();
     } catch (error) {
         showUsernameError(error.message);
     }
@@ -402,22 +334,6 @@ async function joinRoomByCode() {
     }
 }
 
-async function copyInviteLink() {
-    const code = generatedCodeBox.textContent.replace('Code: ', '').trim();
-    if (!code) {
-        setInviteLinkStatus('Generate a code first to get an invite link.', true);
-        return;
-    }
-
-    const link = getInviteLink(code);
-    try {
-        await navigator.clipboard.writeText(link);
-        setInviteLinkStatus('Invite link copied to clipboard.');
-    } catch {
-        setInviteLinkStatus(link);
-    }
-}
-
 function startPolling() {
     if (pollTimer) {
         clearInterval(pollTimer);
@@ -439,14 +355,7 @@ function startPolling() {
     }, 10000);
 }
 
-function resetSession() {
-    localStorage.removeItem(usernameKey);
-    username = '';
-    registered = false;
-    setRegisteredUi(false);
-    usernameInput.value = '';
-    usernameError.textContent = '';
-    generatedCodeBox.textContent = '';
+async function resetSession() {
     if (pollTimer) {
         clearInterval(pollTimer);
         pollTimer = null;
@@ -455,14 +364,31 @@ function resetSession() {
         clearInterval(heartbeatTimer);
         heartbeatTimer = null;
     }
-    if (lobbySocket) {
+
+    if (registered) {
         try {
-            lobbySocket.close();
+            const state = await apiFetch(`/state?clientId=${encodeURIComponent(clientId)}`);
+            if (state.activeRoomId) {
+                await apiFetch('/room/leave', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        clientId,
+                        roomId: state.activeRoomId
+                    })
+                });
+            }
         } catch {
-            // ignore
+            // Best-effort leave; the worker prunes stale rooms anyway.
         }
-        lobbySocket = null;
     }
+
+    localStorage.removeItem(usernameKey);
+    username = '';
+    registered = false;
+    setRegisteredUi(false);
+    usernameInput.value = '';
+    usernameError.textContent = '';
+    generatedCodeBox.textContent = '';
 }
 
 async function attemptAutoRegister() {
@@ -485,11 +411,22 @@ async function attemptAutoRegister() {
         registered = true;
         setRegisteredUi(true);
         setLobbyMessage(`Signed in as ${username}.`);
-        connectLobbySocket();
         await refreshLobby();
         startPolling();
-    } catch {
-        resetSession();
+
+        if (pendingJoinCode) {
+            joinCodeInput.value = pendingJoinCode;
+            await joinRoomByCode();
+        }
+    } catch (error) {
+        if (error.status === 409) {
+            showUsernameError(error.message);
+            setRegisteredUi(false);
+            return;
+        }
+        localStorage.removeItem(usernameKey);
+        username = '';
+        setRegisteredUi(false);
     }
 }
 
@@ -520,9 +457,8 @@ async function attemptAutoRegister() {
 usernameForm.addEventListener('submit', registerUsername);
 createRoomBtn.addEventListener('click', createRoom);
 joinCodeBtn.addEventListener('click', joinRoomByCode);
-copyInviteLinkBtn?.addEventListener('click', copyInviteLink);
-leaveLobbyBtn.addEventListener('click', () => {
-    resetSession();
+leaveLobbyBtn.addEventListener('click', async () => {
+    await resetSession();
     setLobbyMessage('Choose a new username to rejoin.');
 });
 
@@ -531,7 +467,7 @@ document.addEventListener('DOMContentLoaded', () => {
     usernameInput.value = username;
     if (pendingJoinCode) {
         joinCodeInput.value = pendingJoinCode;
-        setLobbyMessage(`Invite link detected. Join code ${pendingJoinCode} is ready.`);
+        setLobbyMessage(`Invite link detected. Joining code ${pendingJoinCode}...`);
     }
     if (username) {
         attemptAutoRegister();

@@ -35,53 +35,44 @@ function initGame() {
     updateBoardSize();
 }
 
+// Build a screen-reader label for a cell
+function cellAriaLabel(index) {
+    const row = Math.floor(index / boardSize) + 1;
+    const col = (index % boardSize) + 1;
+    const value = board[index];
+    const state = value ? `${value} taken` : 'empty';
+    return `Row ${row}, Column ${col}, ${state}`;
+}
+
 // Render the board
 function renderBoard() {
     // Clear existing cells
     boardElement.innerHTML = '';
-    
+
     // Create new cells based on board size
     for (let i = 0; i < boardSize * boardSize; i++) {
         const cell = document.createElement('div');
         cell.className = 'cell';
         cell.setAttribute('data-index', i);
+        cell.setAttribute('role', 'button');
+        cell.setAttribute('tabindex', '0');
         cell.textContent = board[i];
+        cell.setAttribute('aria-label', cellAriaLabel(i));
         if (board[i]) {
             cell.classList.add('taken');
             cell.classList.add(board[i].toLowerCase());
         }
         boardElement.appendChild(cell);
     }
-    
+
     // Update board size styling
     updateBoardSize();
 }
 
-// Update board size styling
+// Update board size styling (sizing itself is owned by CSS)
 function updateBoardSize() {
     const boardContainer = document.getElementById('board');
     boardContainer.setAttribute('data-size', boardSize);
-    boardContainer.style.gridTemplateColumns = `repeat(${boardSize}, 1fr)`;
-    
-    // Adjust cell size based on board size
-    const cellSize = Math.max(40, 100 - (boardSize * 5));
-    const cells = document.querySelectorAll('.cell');
-    cells.forEach(cell => {
-        cell.style.width = `${cellSize}px`;
-        cell.style.height = `${cellSize}px`;
-        // Adjust font size to match tic-tac-toe-menu project
-        let fontSize;
-        if (boardSize === 3) {
-            fontSize = '3rem';
-        } else {
-            fontSize = `${Math.max(14, 20 - (boardSize * 1))}px`;
-        }
-        cell.style.fontSize = fontSize;
-    });
-    
-    // Center the board container
-    const boardWidth = boardSize * cellSize + (boardSize - 1) * 5;
-    boardContainer.style.maxWidth = `${boardWidth}px`;
 }
 
 // Update status message
@@ -116,6 +107,7 @@ function handleCellClick(event) {
     cell.textContent = currentPlayer;
     cell.classList.add('taken');
     cell.classList.add(currentPlayer.toLowerCase());
+    cell.setAttribute('aria-label', cellAriaLabel(index));
 
     // Check for winner
     if (checkWinner()) {
@@ -460,6 +452,7 @@ function makeAIMove() {
     cells[moveIndex].textContent = 'O';
     cells[moveIndex].classList.add('taken');
     cells[moveIndex].classList.add('o');
+    cells[moveIndex].setAttribute('aria-label', cellAriaLabel(moveIndex));
     
     // Check for winner - check if AI (O) has won
     currentPlayer = 'O';
@@ -510,9 +503,13 @@ function handleDifficultyChange(newDifficulty) {
 difficultyButtons.forEach(button => {
     button.addEventListener('click', () => {
         // Remove active class from all buttons
-        difficultyButtons.forEach(btn => btn.classList.remove('active'));
+        difficultyButtons.forEach(btn => {
+            btn.classList.remove('active');
+            btn.setAttribute('aria-pressed', 'false');
+        });
         // Add active class to clicked button
         button.classList.add('active');
+        button.setAttribute('aria-pressed', 'true');
         // Handle difficulty change
         handleDifficultyChange(button.dataset.difficulty);
     });
@@ -522,11 +519,25 @@ difficultyButtons.forEach(button => {
 difficultyButtons.forEach(button => {
     if (button.dataset.difficulty === 'hard') {
         button.classList.add('active');
+        button.setAttribute('aria-pressed', 'true');
     }
 });
 
+// Handle keyboard activation (Enter/Space) on cells
+function handleCellKeydown(event) {
+    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') {
+        return;
+    }
+    if (!event.target.classList.contains('cell')) {
+        return;
+    }
+    event.preventDefault();
+    handleCellClick(event);
+}
+
 // Event listeners
 boardElement.addEventListener('click', handleCellClick);
+boardElement.addEventListener('keydown', handleCellKeydown);
 resetBtn.addEventListener('click', resetGame);
 document.getElementById('backBtn')?.addEventListener('click', function() {
     window.location.href = 'index.html';

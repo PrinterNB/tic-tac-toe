@@ -8,19 +8,29 @@ A modern, self-contained browser Tic Tac Toe game with local multiplayer, single
 - Three play modes: local Human vs Human, Human vs AI, and Online Multiplayer
 - Board sizes: 3x3, 4x4, 5x5, and 6x6, with adaptive winning lengths based on board size
 - Three AI difficulty settings: Easy (random), Medium (mixed), and Hard (minimax)
-- Online multiplayer with unique usernames, live lobby presence, websocket updates, invite-based matches, one-time room codes, live board-size syncing, and shared room teardown when a match is left
+- Online multiplayer with unique usernames, live lobby presence, invite-based matches, one-time room codes, live board-size syncing, and graceful "opponent left" handling
 - Mobile invite banner in the lobby plus shareable invite links on online matches
 - Controls for resetting the game and returning to the menu on every game screen
+- Dark and light themes with a site-wide toggle (remembered across visits)
+- Keyboard-accessible boards: cells can be focused and played with Enter or Space
 
 ## Quick Start
 
-1. Open `index.html` in your browser.
-2. Choose a mode: Human vs Human, Human vs AI, or Online Multiplayer.
-3. In Human vs Human, select a board size from the dropdown (3-6).
-4. In Human vs AI, select a difficulty level (Easy, Medium, Hard) and play.
-5. Use `Reset Game` to restart and `Back to Menu` to return.
+Local modes (Human vs Human, Human vs AI) work by opening `index.html` directly in a browser. Online Multiplayer needs the Worker backend, so run it through Wrangler:
+
+```
+npx wrangler dev
+```
+
+then open the printed local URL.
+
+1. Choose a mode: Human vs Human, Human vs AI, or Online Multiplayer.
+2. In Human vs Human, select a board size from the dropdown (3-6).
+3. In Human vs AI, select a difficulty level (Easy, Medium, Hard) and play.
+4. Use `Reset Game` to restart and `Back to Menu` to return.
+5. Use the theme toggle (top-right, on every page) to switch between dark and light mode.
 6. In Online Multiplayer, enter a unique username, invite a player from the live list, accept incoming invites from the mobile banner or invite list, or generate a code for a private room.
-7. When a code room is open, use the copy invite link button on the match screen to share `?join=CODE` with someone else.
+7. When a code room is open, use the copy invite link button on the match screen to share `?join=CODE` with someone else. Arriving with `?join=CODE` auto-fills and auto-joins once you are registered.
 
 ## Board Sizes & Winning Rules
 
@@ -44,11 +54,12 @@ Note: the Human vs AI HTML/UI does not include a board-size selector, and the AI
 - `human-vs-ai.html` - Single-player UI with difficulty controls
 - `online-multiplayer.html` - Online lobby for usernames, invites, and room codes
 - `online-game.html` - Online match board view with invite-link copying for code rooms
-- `styles.css` - Styling for menu, game screens, and the mobile invite banner
-- `script.js` - Main menu interactions and navigation
+- `styles.css` - Shared styling: design tokens, dark/light themes, menu, game screens, and the mobile invite banner
+- `theme.js` - Theme toggle logic (dark/light, persisted in localStorage)
 - `game-script.js` - Human vs Human game logic, including board rendering, win/draw logic, and the board-size selector
 - `ai-game-script.js` - Human vs AI logic, including minimax, difficulty modes, and AI move handling
-- `online-multiplayer-script.js` - Lobby registration, websocket lobby updates, invite flow, and room-code creation/joining
+- `online-shared.js` - Helpers shared by the online lobby and match pages (API fetch wrapper, invite-link building)
+- `online-multiplayer-script.js` - Lobby registration, live lobby polling, invite flow, and room-code creation/joining
 - `online-game-script.js` - Online match rendering, turn submission, and invite-link copying
 - `worker.js` - Cloudflare Worker and Durable Object lobby/game state handler
 - `wrangler.jsonc` - Wrangler configuration for the Worker, assets binding, and Durable Object migration
@@ -80,10 +91,13 @@ Works in modern browsers, including Chrome, Firefox, Safari, and Edge. No build 
 - Username values must be unique among currently connected players.
 - Clicking a player in the live lobby creates a pending invite.
 - Incoming invites appear in a mobile-friendly banner at the top of the lobby, along with the invite list.
-- Generating a code creates a one-time private room.
+- Generating a code creates a one-time private room. A room code is removed as soon as someone joins it.
 - The lobby shows each player’s selected board size, and changing your size updates the lobby live for others without a refresh.
-- The online match board uses the same board-size rules as the local Human vs Human mode.
+- The online match board uses the same board-size rules as the local Human vs Human mode (sizes 3-6).
 - Code-room matches can generate a shareable invite link from the match screen.
+- If an opponent leaves mid-match, the remaining player sees a "left the game" notice instead of an error; the room is cleaned up automatically once everyone is gone.
+- Lobby and match screens refresh by polling (every 2.5s and 1.5s respectively); there is no persistent WebSocket connection.
+- Security note: player identity is a client-generated ID stored in the browser, not an authenticated account. This is fine for casual play with friends, but a determined player could impersonate another ID. Treat room links and codes as the access control they are.
 - For local development and deployment, use Wrangler so the Worker, assets binding, and Durable Object bindings are available.
 
 ## Contributing

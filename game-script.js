@@ -31,54 +31,44 @@ function initGame() {
     renderBoard();
 }
 
+// Build a screen-reader label for a cell
+function cellAriaLabel(index) {
+    const row = Math.floor(index / boardSize) + 1;
+    const col = (index % boardSize) + 1;
+    const value = board[index];
+    const state = value ? `${value} taken` : 'empty';
+    return `Row ${row}, Column ${col}, ${state}`;
+}
+
 // Render the board
 function renderBoard() {
     // Clear existing cells
     boardElement.innerHTML = '';
-    
+
     // Create new cells based on board size
     for (let i = 0; i < boardSize * boardSize; i++) {
         const cell = document.createElement('div');
         cell.className = 'cell';
         cell.setAttribute('data-index', i);
+        cell.setAttribute('role', 'button');
+        cell.setAttribute('tabindex', '0');
         cell.textContent = board[i];
+        cell.setAttribute('aria-label', cellAriaLabel(i));
         if (board[i]) {
             cell.classList.add('taken');
             cell.classList.add(board[i].toLowerCase());
         }
         boardElement.appendChild(cell);
     }
-    
+
     // Update board size styling
     updateBoardSize();
 }
 
-// Update board size styling
+// Update board size styling (sizing itself is owned by CSS)
 function updateBoardSize() {
     const boardContainer = document.getElementById('board');
-    boardContainer.style.gridTemplateColumns = `repeat(${boardSize}, 1fr)`;
-    
-    // Adjust cell size based on board size
-    const cellSize = Math.max(40, 100 - (boardSize * 5));
-    const cells = document.querySelectorAll('.cell');
-    cells.forEach(cell => {
-        cell.style.width = `${cellSize}px`;
-        cell.style.height = `${cellSize}px`;
-        // Adjust font size to match tic-tac-toe-menu project
-        let fontSize;
-        if (boardSize === 3) {
-            fontSize = '3rem';
-        } else if (boardSize === 4) {
-            fontSize = '2.5rem';
-        } else if (boardSize === 5) {
-            fontSize = '2rem';
-        } else if (boardSize === 6) {
-            fontSize = '1.5rem';
-        } else {
-            fontSize = `${Math.max(14, 20 - (boardSize * 1))}px`;
-        }
-        cell.style.fontSize = fontSize;
-    });
+    boardContainer.setAttribute('data-size', boardSize);
 }
 
 // Update status message
@@ -109,6 +99,7 @@ function handleCellClick(event) {
     cell.textContent = currentPlayer;
     cell.classList.add('taken');
     cell.classList.add(currentPlayer.toLowerCase());
+    cell.setAttribute('aria-label', cellAriaLabel(index));
 
     // Check for winner
     if (checkWinner()) {
@@ -217,8 +208,21 @@ function handleBoardSizeChange() {
     initGame();
 }
 
+// Handle keyboard activation (Enter/Space) on cells
+function handleCellKeydown(event) {
+    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') {
+        return;
+    }
+    if (!event.target.classList.contains('cell')) {
+        return;
+    }
+    event.preventDefault();
+    handleCellClick(event);
+}
+
 // Event listeners
 boardElement.addEventListener('click', handleCellClick);
+boardElement.addEventListener('keydown', handleCellKeydown);
 resetBtn.addEventListener('click', resetGame);
 boardSizeSelector.addEventListener('change', handleBoardSizeChange);
 document.getElementById('backBtn')?.addEventListener('click', function() {

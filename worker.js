@@ -15,12 +15,21 @@ export default {
     }
 };
 
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function normalizeBoardSize(value) {
+    const size = Math.floor(Number(value));
+    if (!Number.isFinite(size) || size < 3) {
+        return 3;
+    }
+    return size > 6 ? 6 : size;
+}
+
 export class LobbyRoom {
     constructor(state, env) {
         this.state = state;
         this.env = env;
         this.cache = null;
-        this.sockets = new Set();
     }
 
     async load() {
@@ -40,23 +49,22 @@ export class LobbyRoom {
         await this.state.storage.put('state', this.cache);
     }
 
-    attachSocket(socket) {
-        this.sockets.add(socket);
-        socket.addEventListener('close', () => {
-            this.sockets.delete(socket);
-        });
-        socket.addEventListener('error', () => {
-            this.sockets.delete(socket);
-        });
+    touchUser(clientId) {
+        const user = this.cache.users[clientId];
+        if (user) {
+            user.lastSeen = Date.now();
+        }
     }
 
-    notifyLobbyChange() {
-        const message = JSON.stringify({ type: 'lobby-updated' });
-        for (const socket of this.sockets) {
-            try {
-                socket.send(message);
-            } catch {
-                this.sockets.delete(socket);
+    cleanupRoomReferences(room) {
+        delete this.cache.rooms[room.id];
+        if (room.code) {
+            delete this.cache.codes[room.code];
+        }
+        for (const participantId of Object.values(room.players)) {
+            const participant = participantId ? this.cache.users[participantId] : null;
+            if (participant && participant.roomId === room.id) {
+                participant.roomId = null;
             }
         }
     }
@@ -73,21 +81,39 @@ export class LobbyRoom {
 
         for (const [inviteId, invite] of Object.entries(this.cache.invites)) {
             if (invite.status === 'pending' && invite.createdAt < now - 15 * 60 * 1000) {
-                invite.status = 'expired';
+                delete this.cache.invites[inviteId];
+            } else if (invite.status !== 'pending') {
+                delete this.cache.invites[inviteId];
+            }
+        }
+
+        for (const [roomId, room] of Object.entries(this.cache.rooms)) {
+            const referencedIds = Object.values(room.players).filter(Boolean);
+            const anyAlive = referencedIds.some((id) => {
+                const user = this.cache.users[id];
+                return user && user.lastSeen >= staleCutoff;
+            });
+            if (!anyAlive) {
+                this.cleanupRoomReferences(room);
             }
         }
     }
 
     makeCode() {
+        const bytes = new Uint8Array(8);
         let code = '';
         do {
-            code = Math.random().toString(36).slice(2, 8).toUpperCase();
+            code = '';
+            crypto.getRandomValues(bytes);
+            for (const byte of bytes) {
+                code += CODE_ALPHABET[byte % CODE_ALPHABET.length];
+            }
         } while (this.cache.codes[code]);
         return code;
     }
 
     getBoardConfig(boardSize) {
-        const size = Number(boardSize) || 3;
+        const size = normalizeBoardSize(boardSize);
         const winningLength = size === 3 ? 3 : size === 6 ? 5 : 4;
         return { boardSize: size, winningLength };
     }
@@ -112,6 +138,8 @@ export class LobbyRoom {
             playerNames: {},
             status: opponentClientId ? 'active' : 'waiting',
             winner: null,
+            leftBy: null,
+            leftByName: null,
             createdAt: Date.now(),
             updatedAt: Date.now()
         };
@@ -217,6 +245,8 @@ export class LobbyRoom {
             currentTurnClientId: room.currentTurnClientId,
             status: room.status,
             winner: room.winner,
+            leftBy: room.leftBy || null,
+            leftByName: room.leftByName || null,
             players: room.players,
             playerNames: room.playerNames,
             yourRole: role,
@@ -254,10 +284,6 @@ export class LobbyRoom {
             return this.heartbeat(request, state);
         }
 
-        if (url.pathname === '/api/lobby/subscribe' && request.headers.get('Upgrade') === 'websocket') {
-            return this.subscribeToLobby();
-        }
-
         if (url.pathname === '/api/state' && request.method === 'GET') {
             return this.stateSnapshot(url, state);
         }
@@ -279,6 +305,7 @@ export class LobbyRoom {
         }
 
         if (url.pathname === '/api/room' && request.method === 'GET') {
+            this.touchUser(url.searchParams.get('clientId'));
             return this.getRoomState(url, state);
         }
 
@@ -309,10 +336,10 @@ export class LobbyRoom {
         const body = await this.parseJson(request);
         const clientId = body?.clientId;
         const username = String(body?.username || '').trim();
-        const boardSize = Number(body?.boardSize) || 3;
+        const boardSize = normalizeBoardSize(body?.boardSize);
 
         if (!clientId || !username) {
-            return this.error('Username and client ID are required.');
+            return this.error('Username and client ID are required.', 422);
         }
 
         const current = state.users[clientId];
@@ -320,7 +347,7 @@ export class LobbyRoom {
 
         for (const [otherClientId, user] of Object.entries(state.users)) {
             if (otherClientId !== clientId && user.username.toLowerCase() === normalized) {
-                return this.error('That username is already in use.');
+                return this.error('That username is already in use.', 409);
             }
         }
 
@@ -336,7 +363,6 @@ export class LobbyRoom {
         };
 
         await this.save();
-        this.notifyLobbyChange();
         return this.json({ ok: true });
     }
 
@@ -349,17 +375,7 @@ export class LobbyRoom {
 
         state.users[clientId].lastSeen = Date.now();
         await this.save();
-        this.notifyLobbyChange();
         return this.json({ ok: true });
-    }
-
-    subscribeToLobby() {
-        const pair = new WebSocketPair();
-        const [client, server] = Object.values(pair);
-        server.accept();
-        this.attachSocket(server);
-        server.send(JSON.stringify({ type: 'lobby-connected' }));
-        return new Response(null, { status: 101, webSocket: client });
     }
 
     async stateSnapshot(url, state) {
@@ -374,8 +390,8 @@ export class LobbyRoom {
             .map(([otherClientId, user]) => ({
                 clientId: otherClientId,
                 username: user.username,
-                roomLabel: user.roomId ? `In match` : '',
-                boardSize: Number(user.boardSize) || 3
+                roomLabel: user.roomId ? 'In match' : '',
+                boardSize: normalizeBoardSize(user.boardSize)
             }))
             .sort((left, right) => left.username.localeCompare(right.username));
 
@@ -387,8 +403,12 @@ export class LobbyRoom {
             .filter((invite) => invite.fromClientId === clientId && invite.status === 'pending')
             .sort((left, right) => right.createdAt - left.createdAt);
 
-        const activeRoomId = currentUser.roomId || null;
+        let activeRoomId = currentUser.roomId || null;
         const activeRoom = activeRoomId ? this.getRoom(activeRoomId) : null;
+        if (activeRoomId && !activeRoom) {
+            currentUser.roomId = null;
+            activeRoomId = null;
+        }
 
         return this.json({
             users,
@@ -396,7 +416,7 @@ export class LobbyRoom {
             outgoingInvites,
             activeRoomId,
             activeRoom: activeRoom ? this.buildStatePayload(activeRoom, clientId) : null,
-            defaultBoardSize: currentUser.boardSize || 3
+            defaultBoardSize: normalizeBoardSize(currentUser.boardSize)
         });
     }
 
@@ -404,20 +424,28 @@ export class LobbyRoom {
         const body = await this.parseJson(request);
         const fromClientId = body?.fromClientId;
         const toClientId = body?.toClientId;
-        const boardSize = Number(body?.boardSize) || 3;
+        const boardSize = normalizeBoardSize(body?.boardSize);
 
         if (!fromClientId || !toClientId) {
-            return this.error('Both players are required.');
+            return this.error('Both players are required.', 422);
         }
 
         if (fromClientId === toClientId) {
-            return this.error('You cannot invite yourself.');
+            return this.error('You cannot invite yourself.', 422);
         }
 
         const fromUser = state.users[fromClientId];
         const toUser = state.users[toClientId];
         if (!fromUser || !toUser) {
             return this.error('One of the players is no longer online.', 404);
+        }
+
+        if (fromUser.roomId) {
+            return this.error('You are already in a match.', 409);
+        }
+
+        if (toUser.roomId) {
+            return this.error(`${toUser.username} is already in a match.`, 409);
         }
 
         const inviteId = crypto.randomUUID();
@@ -433,7 +461,6 @@ export class LobbyRoom {
         };
 
         await this.save();
-        this.notifyLobbyChange();
         return this.json({ ok: true, inviteId, toUsername: toUser.username });
     }
 
@@ -448,12 +475,27 @@ export class LobbyRoom {
             return this.error('Invite not found.', 404);
         }
 
+        if (invite.status !== 'pending') {
+            return this.error('That invite is no longer pending.', 409);
+        }
+
         if (!accept) {
             invite.status = 'declined';
             await this.save();
-            this.notifyLobbyChange();
             return this.json({ ok: true });
         }
+
+        const inviter = state.users[invite.fromClientId];
+        const invitee = state.users[invite.toClientId];
+        if (!inviter || !invitee) {
+            return this.error('One of the players is no longer online.', 404);
+        }
+
+        if (inviter.roomId || invitee.roomId) {
+            return this.error('One of the players is already in a match.', 409);
+        }
+
+        invite.status = 'accepted';
 
         const room = this.createRoom({
             boardSize: invite.boardSize,
@@ -462,35 +504,34 @@ export class LobbyRoom {
             source: 'invite'
         });
 
-        const inviter = state.users[invite.fromClientId];
-        const invitee = state.users[invite.toClientId];
-        if (inviter) inviter.roomId = room.id;
-        if (invitee) invitee.roomId = room.id;
-        room.playerNames.X = inviter?.username || 'Player X';
-        room.playerNames.O = invitee?.username || 'Player O';
-        invite.status = 'accepted';
+        inviter.roomId = room.id;
+        invitee.roomId = room.id;
+        room.playerNames.X = inviter.username;
+        room.playerNames.O = invitee.username;
         room.status = 'active';
 
         await this.save();
-        this.notifyLobbyChange();
         return this.json({ ok: true, roomId: room.id });
     }
 
     async createRoomFromCode(request, state) {
         const body = await this.parseJson(request);
         const clientId = body?.clientId;
-        const boardSize = Number(body?.boardSize) || 3;
+        const boardSize = normalizeBoardSize(body?.boardSize);
         const user = state.users[clientId];
 
         if (!clientId || !user) {
             return this.error('You need to register first.', 404);
         }
 
+        if (user.roomId) {
+            return this.error('You are already in a match.', 409);
+        }
+
         const room = this.createRoom({ boardSize, ownerClientId: clientId, source: 'code' });
         room.playerNames.X = user.username;
         user.roomId = room.id;
         await this.save();
-        this.notifyLobbyChange();
         return this.json({ ok: true, roomId: room.id, code: room.code });
     }
 
@@ -504,18 +545,26 @@ export class LobbyRoom {
             return this.error('You need to register first.', 404);
         }
 
+        if (user.roomId) {
+            return this.error('You are already in a match.', 409);
+        }
+
         const roomId = state.codes[code];
         if (!roomId) {
-            return this.error('That code does not exist.');
+            return this.error('That code does not exist.', 404);
         }
 
         const room = state.rooms[roomId];
         if (!room) {
-            return this.error('That room is no longer available.');
+            return this.error('That room is no longer available.', 404);
+        }
+
+        if (room.players.X === clientId) {
+            return this.error('You created this room. Share the code instead.', 409);
         }
 
         if (room.players.O) {
-            return this.error('That room is already full.');
+            return this.error('That room is already full.', 409);
         }
 
         room.players.O = clientId;
@@ -526,7 +575,6 @@ export class LobbyRoom {
         delete state.codes[code];
 
         await this.save();
-        this.notifyLobbyChange();
         return this.json({ ok: true, roomId: room.id });
     }
 
@@ -551,14 +599,11 @@ export class LobbyRoom {
         const roomId = body?.roomId;
         const clientId = body?.clientId;
         const index = Number(body?.index);
+        this.touchUser(clientId);
         const room = this.getRoom(roomId);
 
         if (!room) {
             return this.error('Room not found.', 404);
-        }
-
-        if (room.status !== 'active') {
-            return this.error('The match is not active yet.');
         }
 
         const role = this.getPlayerRole(room, clientId);
@@ -566,12 +611,20 @@ export class LobbyRoom {
             return this.error('You are not part of this room.', 403);
         }
 
+        if (room.status === 'finished') {
+            return this.error('The match already ended.', 409);
+        }
+
+        if (room.status !== 'active') {
+            return this.error('The match is not active yet.', 409);
+        }
+
         if (room.currentTurnClientId !== clientId) {
-            return this.error('It is not your turn.');
+            return this.error('It is not your turn.', 409);
         }
 
         if (!Number.isInteger(index) || index < 0 || index >= room.board.length || room.board[index]) {
-            return this.error('That move is not valid.');
+            return this.error('That move is not valid.', 422);
         }
 
         room.board[index] = role;
@@ -588,7 +641,6 @@ export class LobbyRoom {
         }
 
         await this.save();
-        this.notifyLobbyChange();
         return this.json(this.buildStatePayload(room, clientId));
     }
 
@@ -596,6 +648,7 @@ export class LobbyRoom {
         const body = await this.parseJson(request);
         const roomId = body?.roomId;
         const clientId = body?.clientId;
+        this.touchUser(clientId);
         const room = this.getRoom(roomId);
 
         if (!room) {
@@ -611,10 +664,11 @@ export class LobbyRoom {
         room.currentTurnClientId = room.players.X;
         room.status = room.players.O ? 'active' : 'waiting';
         room.winner = null;
+        room.leftBy = null;
+        room.leftByName = null;
         room.updatedAt = Date.now();
 
         await this.save();
-        this.notifyLobbyChange();
         return this.json(this.buildStatePayload(room, clientId));
     }
 
@@ -625,26 +679,39 @@ export class LobbyRoom {
         const room = this.getRoom(roomId);
         const user = state.users[clientId];
 
+        if (!room) {
+            if (user) {
+                user.roomId = null;
+            }
+            await this.save();
+            return this.error('Room not found.', 404);
+        }
+
+        const role = this.getPlayerRole(room, clientId);
+        if (!role) {
+            return this.error('You are not part of this room.', 403);
+        }
+
         if (user) {
             user.roomId = null;
         }
 
-        if (room) {
-            for (const participantId of Object.values(room.players).filter(Boolean)) {
-                const participantUser = state.users[participantId];
-                if (participantUser) {
-                    participantUser.roomId = null;
-                }
-            }
+        const remainingId = role === 'X' ? room.players.O : room.players.X;
 
+        if (!remainingId) {
+            this.cleanupRoomReferences(room);
+        } else {
+            room.leftByName = room.playerNames[role] || 'Opponent';
+            room.players[role] = null;
+            room.status = 'finished';
+            room.leftBy = clientId;
+            room.updatedAt = Date.now();
             if (room.code) {
                 delete this.cache.codes[room.code];
             }
-            delete this.cache.rooms[room.id];
         }
 
         await this.save();
-        this.notifyLobbyChange();
         return this.json({ ok: true });
     }
 }
