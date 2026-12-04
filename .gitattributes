@@ -1,0 +1,12 @@
+# Normalize line endings: store LF in the repo, check out LF on all platforms.
+# Prevents spurious "every file is modified" diffs caused by CRLF rewrites.
+* text=auto eol=lf
+
+# Binary files that should never be touched
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
