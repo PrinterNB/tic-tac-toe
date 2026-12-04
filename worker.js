@@ -34,14 +34,18 @@ export class LobbyRoom {
 
     async load() {
         if (!this.cache) {
-            this.cache = (await this.state.storage.get('state')) || {
-                users: {},
-                invites: {},
-                rooms: {},
-                codes: {}
+            const stored = (await this.state.storage.get('state')) || {};
+            this.cache = {
+                users: stored.users && typeof stored.users === 'object' ? stored.users : {},
+                invites: stored.invites && typeof stored.invites === 'object' ? stored.invites : {},
+                rooms: stored.rooms && typeof stored.rooms === 'object' ? stored.rooms : {},
+                codes: stored.codes && typeof stored.codes === 'object' ? stored.codes : {}
             };
         }
-        this.pruneState();
+        const changed = this.pruneState();
+        if (changed) {
+            await this.save();
+        }
         return this.cache;
     }
 
@@ -72,22 +76,34 @@ export class LobbyRoom {
     pruneState() {
         const now = Date.now();
         const staleCutoff = now - 45000;
+        let changed = false;
 
         for (const [clientId, user] of Object.entries(this.cache.users)) {
-            if (user.lastSeen < staleCutoff) {
+            if (!user || typeof user !== 'object' || !(user.lastSeen >= staleCutoff)) {
                 delete this.cache.users[clientId];
+                changed = true;
             }
         }
 
         for (const [inviteId, invite] of Object.entries(this.cache.invites)) {
-            if (invite.status === 'pending' && invite.createdAt < now - 15 * 60 * 1000) {
+            if (!invite || typeof invite !== 'object' || invite.status !== 'pending' || invite.createdAt < now - 15 * 60 * 1000) {
                 delete this.cache.invites[inviteId];
-            } else if (invite.status !== 'pending') {
-                delete this.cache.invites[inviteId];
+                changed = true;
             }
         }
 
         for (const [roomId, room] of Object.entries(this.cache.rooms)) {
+            // Legacy rooms from older deploys (e.g. the 'lobby'/participants format)
+            // have no players object and are unusable by the current game logic.
+            if (!room || typeof room !== 'object' || !room.players || typeof room.players !== 'object') {
+                if (room && room.code) {
+                    delete this.cache.codes[room.code];
+                }
+                delete this.cache.rooms[roomId];
+                changed = true;
+                continue;
+            }
+
             const referencedIds = Object.values(room.players).filter(Boolean);
             const anyAlive = referencedIds.some((id) => {
                 const user = this.cache.users[id];
@@ -95,8 +111,11 @@ export class LobbyRoom {
             });
             if (!anyAlive) {
                 this.cleanupRoomReferences(room);
+                changed = true;
             }
         }
+
+        return changed;
     }
 
     makeCode() {
