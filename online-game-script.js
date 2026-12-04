@@ -1,6 +1,15 @@
-const API_BASE = '/api';
-const roomIdParam = new URLSearchParams(window.location.search).get('roomId');
-const clientIdParam = new URLSearchParams(window.location.search).get('clientId') || localStorage.getItem('ttt-online-client-id');
+const apiFetch = OnlineShared.apiFetch;
+const getInviteLink = OnlineShared.getInviteLink;
+const setInviteLinkStatus = OnlineShared.setInviteLinkStatus;
+
+const urlParams = new URLSearchParams(window.location.search);
+const roomIdParam = urlParams.get('roomId');
+const clientIdParam = urlParams.get('clientId') || localStorage.getItem('ttt-online-client-id');
+if (urlParams.has('clientId')) {
+    urlParams.delete('clientId');
+    const remainingQuery = urlParams.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${remainingQuery ? `?${remainingQuery}` : ''}`);
+}
 
 const boardElement = document.getElementById('board');
 const statusElement = document.getElementById('status');
@@ -8,78 +17,90 @@ const resetBtn = document.getElementById('resetBtn');
 const backBtn = document.getElementById('backBtn');
 const roomMeta = document.getElementById('room-meta');
 const copyInviteLinkBtn = document.getElementById('copy-invite-link-btn');
-const inviteLinkStatus = document.getElementById('invite-link-status');
+
+if (!statusElement.hasAttribute('aria-live')) {
+    statusElement.setAttribute('aria-live', 'polite');
+}
 
 let currentRoom = null;
 let refreshTimer = null;
+let moveInFlight = false;
+let boardSignature = '';
+let stopped = false;
 
-function apiFetch(path, options = {}) {
-    return fetch(`${API_BASE}${path}`, {
-        headers: {
-            'Content-Type': 'application/json',
-            ...(options.headers || {})
-        },
-        ...options
-    }).then(async (response) => {
-        const text = await response.text();
-        let payload = null;
-        if (text) {
-            try {
-                payload = JSON.parse(text);
-            } catch {
-                payload = { message: text };
-            }
-        }
-
-        if (!response.ok) {
-            throw new Error(payload?.error || payload?.message || 'Request failed');
-        }
-
-        return payload;
-    });
-}
-
-function setInviteLinkStatus(message, error = false) {
-    if (!inviteLinkStatus) {
-        return;
+function stopPolling() {
+    stopped = true;
+    if (refreshTimer) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
     }
-    inviteLinkStatus.textContent = message;
-    inviteLinkStatus.classList.toggle('error', error);
 }
 
-function getInviteLink(code) {
-    return `${window.location.origin}/online-multiplayer.html?join=${encodeURIComponent(code)}`;
+function goToLobby() {
+    stopPolling();
+    window.location.href = 'online-multiplayer.html';
+}
+
+function boardSignatureFor(room) {
+    return `${room.boardSize}|${room.board.join(',')}|${room.status}|${room.currentTurnClientId}|${room.leftBy || ''}`;
+}
+
+function cellAriaLabel(index, room) {
+    const row = Math.floor(index / room.boardSize) + 1;
+    const column = (index % room.boardSize) + 1;
+    const value = room.board[index];
+    const state = value ? `${value} mark` : 'empty';
+    return `Row ${row}, Column ${column}, ${state}`;
 }
 
 function renderBoard(room) {
-    boardElement.innerHTML = '';
     boardElement.dataset.size = String(room.boardSize);
-    boardElement.style.gridTemplateColumns = `repeat(${room.boardSize}, 1fr)`;
+    const signature = boardSignatureFor(room);
+    if (signature === boardSignature) {
+        return;
+    }
+    boardSignature = signature;
 
-    const cellSize = Math.max(42, 108 - (room.boardSize * 8));
+    if (boardElement.children.length !== room.board.length) {
+        boardElement.innerHTML = '';
+        room.board.forEach((value, index) => {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.dataset.index = String(index);
+            cell.setAttribute('role', 'button');
+            cell.setAttribute('tabindex', '0');
+            boardElement.appendChild(cell);
+        });
+    }
 
+    const myTurn = room.status === 'active' && !room.leftBy && room.currentTurnClientId === clientIdParam;
     room.board.forEach((value, index) => {
-        const cell = document.createElement('div');
-        cell.className = 'cell';
-        cell.dataset.index = String(index);
-        cell.textContent = value;
-        cell.style.width = `${cellSize}px`;
-        cell.style.height = `${cellSize}px`;
-        cell.style.fontSize = room.boardSize === 3 ? '3rem' : room.boardSize === 4 ? '2.5rem' : room.boardSize === 5 ? '2rem' : '1.5rem';
+        const cell = boardElement.children[index];
 
-        if (value) {
-            cell.classList.add('taken', value.toLowerCase());
+        const mark = value || '';
+        if (cell.textContent !== mark) {
+            cell.textContent = mark;
         }
 
-        if (room.status === 'active' && !value && room.currentTurnClientId === clientIdParam) {
-            cell.classList.add('clickable');
-        }
+        cell.classList.toggle('taken', Boolean(value));
+        cell.classList.toggle('x', value === 'X');
+        cell.classList.toggle('o', value === 'O');
+        cell.classList.toggle('clickable', myTurn && !value);
 
-        boardElement.appendChild(cell);
+        const ariaLabel = cellAriaLabel(index, room);
+        if (cell.getAttribute('aria-label') !== ariaLabel) {
+            cell.setAttribute('aria-label', ariaLabel);
+        }
+        cell.setAttribute('aria-disabled', myTurn && !value ? 'false' : 'true');
     });
 }
 
 function updateStatus(room) {
+    if (room.leftBy) {
+        statusElement.textContent = `${room.leftByName || 'Opponent'} left the game.`;
+        return;
+    }
+
     const role = room.players.X === clientIdParam ? 'X' : room.players.O === clientIdParam ? 'O' : '?';
     if (room.status === 'waiting') {
         statusElement.textContent = room.code ? `Waiting for an opponent. Share code ${room.code}.` : 'Waiting for an opponent to accept the invite.';
@@ -110,13 +131,13 @@ function updateRoomMeta(room) {
     roomMeta.textContent = `Code ${room.code || 'private'} · ${room.boardSize}x${room.boardSize} · ${playerNames.join(' · ')}`;
 
     if (copyInviteLinkBtn) {
-        copyInviteLinkBtn.hidden = !room.code;
+        copyInviteLinkBtn.hidden = !room.code || Boolean(room.leftBy);
     }
 }
 
 async function refreshRoom() {
     if (!roomIdParam || !clientIdParam) {
-        window.location.href = 'online-multiplayer.html';
+        goToLobby();
         return;
     }
 
@@ -126,13 +147,25 @@ async function refreshRoom() {
         updateRoomMeta(room);
         renderBoard(room);
         updateStatus(room);
+
+        if (room.leftBy) {
+            stopPolling();
+        }
     } catch (error) {
-        const message = error?.message || 'Unknown error';
-        if (message.includes('Room not found') || message.includes('not part of this room')) {
-            window.location.href = 'online-multiplayer.html';
+        if (error.status === 404) {
+            statusElement.textContent = 'This match no longer exists.';
+            stopPolling();
+            window.setTimeout(() => {
+                window.location.href = 'online-multiplayer.html';
+            }, 2000);
             return;
         }
-        statusElement.textContent = message;
+        if (error.status === 403) {
+            statusElement.textContent = 'You are not part of this room.';
+            stopPolling();
+            return;
+        }
+        statusElement.textContent = error?.message || 'Unknown error';
     }
 }
 
@@ -151,13 +184,30 @@ async function copyInviteLink() {
     }
 }
 
-async function makeMove(event) {
+function cellIndexFromEvent(event) {
     const cell = event.target.closest('.cell');
-    if (!cell || !currentRoom || currentRoom.status !== 'active') {
+    if (!cell || !boardElement.contains(cell)) {
+        return null;
+    }
+    return Number(cell.dataset.index);
+}
+
+async function submitMove(index) {
+    if (moveInFlight || stopped) {
+        return;
+    }
+    if (!currentRoom || currentRoom.status !== 'active' || currentRoom.leftBy) {
+        return;
+    }
+    if (!Number.isInteger(index) || index < 0 || index >= currentRoom.board.length || currentRoom.board[index]) {
+        return;
+    }
+    if (currentRoom.currentTurnClientId !== clientIdParam) {
+        statusElement.textContent = 'It is not your turn yet.';
         return;
     }
 
-    const index = Number(cell.dataset.index);
+    moveInFlight = true;
     try {
         await apiFetch('/room/move', {
             method: 'POST',
@@ -169,7 +219,28 @@ async function makeMove(event) {
         });
         await refreshRoom();
     } catch (error) {
-        statusElement.textContent = error.message;
+        statusElement.textContent = error?.message || 'Unknown error';
+        await refreshRoom().catch(() => {});
+    } finally {
+        moveInFlight = false;
+    }
+}
+
+function makeMove(event) {
+    const index = cellIndexFromEvent(event);
+    if (index !== null) {
+        submitMove(index);
+    }
+}
+
+function makeMoveFromKey(event) {
+    if (event.key !== 'Enter' && event.key !== ' ') {
+        return;
+    }
+    const index = cellIndexFromEvent(event);
+    if (index !== null) {
+        event.preventDefault();
+        submitMove(index);
     }
 }
 
@@ -184,11 +255,12 @@ async function resetGame() {
         });
         await refreshRoom();
     } catch (error) {
-        statusElement.textContent = error.message;
+        statusElement.textContent = error?.message || 'Unknown error';
     }
 }
 
 async function leaveMatch() {
+    stopPolling();
     try {
         await apiFetch('/room/leave', {
             method: 'POST',
@@ -205,9 +277,11 @@ async function leaveMatch() {
 }
 
 boardElement.addEventListener('click', makeMove);
+boardElement.addEventListener('keydown', makeMoveFromKey);
 resetBtn.addEventListener('click', resetGame);
 backBtn.addEventListener('click', leaveMatch);
 copyInviteLinkBtn?.addEventListener('click', copyInviteLink);
+window.addEventListener('pagehide', stopPolling);
 
 refreshRoom();
 refreshTimer = window.setInterval(refreshRoom, 1500);
