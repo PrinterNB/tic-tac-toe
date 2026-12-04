@@ -1,258 +1,549 @@
-/* Main menu styles */
-body {
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    margin: 0;
-    padding: 0;
-    min-height: 100vh;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    color: white;
+/* ==========================================================================
+   Tic Tac Toe — unified design system
+   Dark theme is the default; [data-theme="light"] overrides tokens.
+   Set by theme.js (plus an inline head snippet to avoid a flash).
+   ========================================================================== */
+
+/* ---------- Design tokens ---------- */
+:root {
+    color-scheme: dark;
+
+    /* Palette — dark (deep slate, refined neutrals) */
+    --bg: #0d1117;
+    --bg-glow: radial-gradient(1100px 640px at 50% -12%, rgba(102, 126, 234, 0.14), transparent 62%);
+    --surface: #151b24;
+    --surface-raised: #1c2430;
+    --surface-inset: #10151d;
+    --text: #e8ecf3;
+    --text-muted: #98a4b3;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.18);
+
+    /* Accents — X stays coral, O stays teal, primary indigo */
+    --accent-x: #ff8a80;
+    --accent-x-soft: rgba(255, 138, 128, 0.14);
+    --accent-o: #4ecdc4;
+    --accent-o-soft: rgba(78, 205, 196, 0.14);
+    /* Primary keeps white text ≥ 4.5:1 in both themes */
+    --primary: #5566e0;
+    --primary-hover: #4a59c9;
+    --primary-active: #414eae;
+    --on-primary: #ffffff;
+    --primary-soft: rgba(102, 126, 234, 0.16);
+    --danger: #ff8585;
+    --danger-soft: rgba(255, 133, 133, 0.14);
+    --danger-border: rgba(255, 133, 133, 0.4);
+    --on-danger: #16090a;
+
+    --focus-ring: rgba(102, 126, 234, 0.85);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);
+    --shadow-lg: 0 18px 50px rgba(0, 0, 0, 0.45);
+
+    /* Spacing scale */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+
+    /* Radii */
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-pill: 999px;
+
+    /* Type */
+    --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.5rem;
+    --text-2xl: clamp(1.75rem, 4vw, 2.25rem);
+
+    --transition: 150ms ease;
 }
 
-.container {
-    text-align: center;
-    background: rgba(255, 255, 255, 0.1);
-    padding: 2rem;
-    border-radius: 15px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+:root[data-theme="light"] {
+    color-scheme: light;
+
+    --bg: #f3f5f9;
+    --bg-glow: radial-gradient(1100px 640px at 50% -12%, rgba(102, 126, 234, 0.1), transparent 62%);
+    --surface: #ffffff;
+    --surface-raised: #ffffff;
+    --surface-inset: #eef1f6;
+    --text: #1b2430;
+    --text-muted: #5b6675;
+    --border: rgba(20, 30, 48, 0.12);
+    --border-strong: rgba(20, 30, 48, 0.24);
+
+    --accent-x: #d64550;
+    --accent-x-soft: rgba(214, 69, 80, 0.1);
+    --accent-o: #0b7d75;
+    --accent-o-soft: rgba(11, 125, 117, 0.1);
+    --primary: #4f63d2;
+    --primary-hover: #42549f;
+    --primary-active: #394a94;
+    --on-primary: #ffffff;
+    --primary-soft: rgba(79, 99, 210, 0.12);
+    --danger: #c2333f;
+    --danger-soft: rgba(194, 51, 63, 0.1);
+    --danger-border: rgba(194, 51, 63, 0.4);
+    --on-danger: #ffffff;
+
+    --focus-ring: rgba(79, 99, 210, 0.75);
+    --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.08);
+    --shadow-md: 0 8px 24px rgba(16, 24, 40, 0.1);
+    --shadow-lg: 0 18px 50px rgba(16, 24, 40, 0.14);
+}
+
+/* ---------- Base ---------- */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.5;
+    color: var(--text);
+    background-color: var(--bg);
+    background-image: var(--bg-glow);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color var(--transition), color var(--transition);
+}
+
+/* Pages with a single centered column (index, local game pages).
+   The online lobby page opts out — it needs normal top-aligned flow. */
+body:has(.menu-container),
+body:has(.game-container) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
 }
 
 h1 {
-    margin-top: 0;
-    font-size: 2.5rem;
-    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-2xl);
+    font-weight: 800;
+    letter-spacing: -0.02em;
     text-align: center;
+}
+
+h2 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-lg);
+    font-weight: 700;
+}
+
+/* Keyboard focus — one ring everywhere */
+:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* Load-bearing: toggled by JS everywhere */
+.hidden {
+    display: none !important;
+}
+
+/* The `hidden` attribute must beat display rules on buttons
+   (e.g. #copy-invite-link-btn toggles it at runtime) */
+[hidden] {
+    display: none !important;
+}
+
+/* ---------- Card / surface (one treatment) ---------- */
+.online-card,
+.menu-container,
+.game-container {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+    padding: var(--space-5);
+    transition: background-color var(--transition), border-color var(--transition);
+}
+
+/* ---------- Buttons: one system ---------- */
+.btn,
+.menu-btn,
+.github-btn,
+.difficulty-btn,
+#resetBtn,
+.back-btn,
+.ghost-btn,
+.invite-btn,
+.accept-invite-btn,
+.secondary-invite-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    padding: 0.65rem 1.4rem;
+    font: inherit;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color var(--transition), border-color var(--transition),
+        color var(--transition), box-shadow var(--transition), transform var(--transition);
+}
+
+.btn:active,
+.menu-btn:active,
+.github-btn:active,
+.difficulty-btn:active,
+#resetBtn:active,
+.back-btn:active,
+.ghost-btn:active,
+.invite-btn:active,
+.accept-invite-btn:active,
+.secondary-invite-btn:active {
+    transform: translateY(1px);
+}
+
+/* Primary */
+.btn-primary,
+.menu-btn {
+    background: var(--primary);
+    color: var(--on-primary);
+    box-shadow: var(--shadow-sm);
+}
+
+.btn-primary:hover,
+.menu-btn:hover {
+    background: var(--primary-hover);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+}
+
+.btn-primary:active,
+.menu-btn:active {
+    background: var(--primary-active);
+    transform: translateY(1px);
+}
+
+/* Ghost / secondary */
+.btn-ghost,
+.ghost-btn {
+    background: transparent;
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+
+.btn-ghost:hover,
+.ghost-btn:hover {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+}
+
+/* Accept invite — primary tint */
+.accept-invite-btn {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+    color: var(--text);
+}
+
+.accept-invite-btn:hover {
+    background: var(--primary);
+    color: var(--on-primary);
+}
+
+/* Decline invite — muted */
+.secondary-invite-btn {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--text-muted);
+}
+
+.secondary-invite-btn:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+    background: var(--surface-inset);
+}
+
+/* Danger */
+.btn-danger {
+    background: var(--danger-soft);
+    border-color: var(--danger-border);
+    color: var(--danger);
+}
+
+.btn-danger:hover {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--on-danger);
+}
+
+/* GitHub link — same weight as secondary, keeps its own slot on the menu */
+.github-btn {
+    background: transparent;
+    border-color: var(--border-strong);
+    color: var(--text);
+    padding: 0.55rem 1.2rem;
+}
+
+.github-btn:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+}
+
+/* Reset / back on game pages — centered, comfortable width */
+#resetBtn,
+.back-btn {
+    background: transparent;
+    border-color: var(--border-strong);
+    color: var(--text);
+    margin: var(--space-4) auto 0;
+    min-width: 12rem;
+}
+
+#resetBtn:hover,
+.back-btn:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+}
+
+/* Difficulty pills */
+.difficulty-btn {
+    background: var(--surface-inset);
+    border-color: var(--border);
+    color: var(--text-muted);
+    padding: 0.5rem 1.1rem;
+    font-size: var(--text-sm);
+}
+
+.difficulty-btn:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+}
+
+.difficulty-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+}
+
+/* Full-width helpers (used by lobby markup) */
+.compact-btn,
+.compact-action-btn {
+    width: 100%;
+    margin-top: var(--space-3);
+}
+
+/* ---------- Forms ---------- */
+input,
+select,
+textarea {
+    font: inherit;
+}
+
+.stack-form input,
+.stack-form select,
+.panel input,
+.panel select,
+.inline-form input,
+.board-size-selector select {
+    width: 100%;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-inset);
+    color: var(--text);
+    border-radius: var(--radius-md);
+    padding: 0.7rem 0.9rem;
+    transition: border-color var(--transition), box-shadow var(--transition),
+        background-color var(--transition);
+}
+
+.stack-form input:focus,
+.stack-form select:focus,
+.panel input:focus,
+.panel select:focus,
+.inline-form input:focus,
+.board-size-selector select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-soft);
+    outline: none;
+}
+
+.stack-form input::placeholder,
+.inline-form input::placeholder {
+    color: var(--text-muted);
+    opacity: 0.8;
+}
+
+.stack-form label,
+.panel label,
+.board-size-selector label {
+    font-weight: 700;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+}
+
+.stack-form select option,
+.panel select option,
+.board-size-selector select option {
+    background: var(--surface);
+    color: var(--text);
+}
+
+/* ---------- Main menu (index.html) ---------- */
+.menu-container {
+    width: min(420px, calc(100vw - 2rem));
+    text-align: center;
+    padding: var(--space-6) var(--space-5);
 }
 
 .menu-buttons {
     display: flex;
     flex-direction: column;
-    gap: 2.5rem;
-    margin-top: 2rem;
-    align-items: center;
+    gap: var(--space-4);
+    margin-top: var(--space-5);
 }
 
-.menu-btn {
-    background: linear-gradient(45deg, #ff6b6b, #ee5a24);
-    border: none;
-    border-radius: 50px;
-    color: white;
-    padding: 1rem 2rem;
-    font-size: 1.2rem;
-    font-weight: bold;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-    width: 250px;
-    margin: 0 auto;
-}
-
-.menu-btn:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-    background: linear-gradient(45deg, #ee5a24, #ff6b6b);
-}
-
-.menu-btn:active {
-    transform: translateY(1px);
-}
-
-/* Mobile responsiveness */
-@media screen and (max-width: 768px) {
-    .menu-buttons {
-        gap: 2rem;
-        align-items: center;
-    }
-    
-    .menu-btn {
-        width: 100%;
-        max-width: 250px;
-        margin: 0 auto 1rem auto;
-        font-size: 1.1rem;
-    }
-    
-    h1 {
-        font-size: 2rem;
-    }
+.menu-buttons .menu-btn {
+    width: 100%;
+    padding: 0.9rem 1.5rem;
+    font-size: var(--text-lg);
 }
 
 .github-button-container {
-    margin-top: 20px;
+    margin-top: var(--space-5);
     display: flex;
     justify-content: center;
 }
 
-.github-btn {
-    background: linear-gradient(45deg, #4ecdc4, #45b7d1);
-    border: none;
-    border-radius: 50px;
-    color: white;
-    padding: 10px 20px;
-    font-size: 1rem;
-    font-weight: bold;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-    outline: none;
-    margin-top: 10px;
-}
-
-.github-btn:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-    background: linear-gradient(45deg, #45b7d1, #4ecdc4);
-}
-
-/* Responsive styles */
-@media (max-width: 768px) {
-    .menu {
-        gap: 2rem;
-    }
-    
-    .menu-btn {
-        width: 100%;
-        max-width: 250px;
-        margin: 0 auto 1rem auto; /* Ensure buttons are centered on mobile */
-    }
-    
-    h1 {
-        font-size: 2rem;
-    }
-}
-
-/* Game styles */
+/* ---------- Game pages ---------- */
 .game-container {
-    max-width: 500px;
-    margin: 0 auto;
-    padding: 20px;
+    width: min(560px, calc(100vw - 2rem));
+    margin: var(--space-5) auto;
     text-align: center;
 }
 
 .board-size-selector {
-    margin: 20px 0;
-}
-
-.board-size-selector label {
-    display: block;
-    margin-bottom: 10px;
-    font-size: 1.1rem;
-    font-weight: bold;
+    margin: var(--space-4) 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    flex-wrap: wrap;
 }
 
 .board-size-selector select {
-    background: linear-gradient(45deg, #4ecdc4, #45b7d1);
-    border: none;
-    border-radius: 50px;
-    color: white;
-    padding: 10px 15px;
-    font-size: 1rem;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    width: 200px;
-    outline: none;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-    font-weight: bold;
-    appearance: none;
-    -webkit-appearance: none;
-}
-
-.board-size-selector select:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-    background: linear-gradient(45deg, #45b7d1, #4ecdc4);
-}
-
-/* Ensure dropdown options have good contrast */
-.board-size-selector select,
-.stack-form select,
-.panel select {
-    color-scheme: dark;
-}
-
-.board-size-selector select option,
-.stack-form select option,
-.panel select option {
-    background-color: #12324a;
-    color: #ffffff;
-    font-weight: bold;
-}
-
-.board-size-selector select option:checked,
-.board-size-selector select option:hover,
-.stack-form select option:checked,
-.stack-form select option:hover,
-.panel select option:checked,
-.panel select option:hover {
-    background: linear-gradient(45deg, #45b7d1, #4ecdc4);
-    color: #ffffff;
+    width: auto;
+    min-width: 12rem;
+    font-weight: 600;
 }
 
 .status {
-    font-size: 1.5rem;
-    margin: 20px 0;
-    padding: 10px;
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    backdrop-filter: blur(5px);
+    font-size: var(--text-lg);
+    font-weight: 600;
+    margin: var(--space-4) 0;
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface-inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    min-height: 1.5em;
+    transition: background-color var(--transition), border-color var(--transition);
 }
 
-.board {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    grid-gap: 5px;
-    max-width: 500px;
-    margin: 20px auto;
+.difficulty-controls {
+    margin-top: var(--space-4);
+    display: flex;
     justify-content: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
 }
 
+/* ---------- Board (CSS owns all sizing) ---------- */
 .board-wrapper {
     display: flex;
     justify-content: center;
     width: 100%;
 }
 
+.board {
+    /* vw-based so it resolves on the board itself (cqw inside a container
+       resolves against ancestors, not the container) */
+    --gap: clamp(4px, 1.4vw, 9px);
+    display: grid;
+    grid-template-columns: repeat(var(--board-size, 3), 1fr);
+    gap: var(--gap);
+    width: min(90vw, 58vh, 480px);
+    aspect-ratio: 1;
+    margin: var(--space-4) auto;
+    padding: var(--gap);
+    background: var(--surface-inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    container-type: inline-size;
+    transition: background-color var(--transition), border-color var(--transition);
+}
+
+/* Per-size track + mark scaling; marks shrink as the grid grows */
+.board[data-size="3"] {
+    --board-size: 3;
+    --cell-font: 17cqw;
+}
+
+.board[data-size="4"] {
+    --board-size: 4;
+    --cell-font: 12.5cqw;
+}
+
+.board[data-size="5"] {
+    --board-size: 5;
+    --cell-font: 10cqw;
+}
+
+.board[data-size="6"] {
+    --board-size: 6;
+    --cell-font: 8.5cqw;
+}
+
 .cell {
-    width: 100px;
-    height: 100px;
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
+    aspect-ratio: 1;
     display: flex;
-    justify-content: center;
     align-items: center;
-    font-size: 3rem;
-    font-weight: bold;
+    justify-content: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-size: var(--cell-font, 17cqw);
+    font-weight: 800;
+    line-height: 1;
     cursor: pointer;
-    transition: all 0.3s ease;
-    backdrop-filter: blur(5px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    user-select: none;
+    transition: background-color var(--transition), border-color var(--transition),
+        transform var(--transition), box-shadow var(--transition);
 }
 
-/* Adjust for larger boards */
-.board[data-size="4"] .cell {
-    font-size: 2.5rem;
-    width: 80px;
-    height: 80px;
+.cell.clickable:hover {
+    background: var(--surface-raised);
+    border-color: var(--primary);
+    transform: scale(1.03);
 }
 
-.board[data-size="5"] .cell {
-    font-size: 2rem;
-    width: 60px;
-    height: 60px;
+.cell.clickable:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
 }
 
-.board[data-size="6"] .cell {
-    font-size: 1.5rem;
-    width: 50px;
-    height: 50px;
-}
-
-.cell:hover {
-    background: rgba(255, 255, 255, 0.2);
-    transform: scale(1.05);
+/* Local game pages render plain divs (no .clickable class), so keep
+   hover affordance for any empty cell */
+.game-container .cell:not(.taken):hover {
+    background: var(--surface-raised);
+    border-color: var(--primary);
 }
 
 .cell.taken {
@@ -260,228 +551,128 @@ h1 {
 }
 
 .cell.x {
-    color: #ff6b6b;
+    color: var(--accent-x);
+    background: var(--accent-x-soft);
+    border-color: var(--accent-x-soft);
 }
 
 .cell.o {
-    color: #4ecdc4;
+    color: var(--accent-o);
+    background: var(--accent-o-soft);
+    border-color: var(--accent-o-soft);
 }
 
-#resetBtn {
-    background: linear-gradient(45deg, #4ecdc4, #45b7d1);
-    border: none;
-    border-radius: 50px;
-    color: white;
-    padding: 12px 24px;
-    font-size: 1.1rem;
-    font-weight: bold;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-    margin: 20px 0;
-    outline: none;
-}
-
-#resetBtn:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-    background: linear-gradient(45deg, #45b7d1, #4ecdc4);
-}
-
-#resetBtn:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-    background: linear-gradient(45deg, #45b7d1, #4ecdc4);
-}
-
-.difficulty-controls {
-    margin-top: 20px;
-}
-
-.difficulty-btn {
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 50px;
-    color: #333;
-    padding: 8px 16px;
-    margin: 0 5px;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    font-weight: bold;
-}
-
-.difficulty-btn:hover {
-    background: rgba(255, 255, 255, 0.95);
-    transform: translateY(-2px);
-}
-
-.difficulty-btn.active {
-    background: linear-gradient(45deg, #ff6b6b, #ee5a24);
-    color: white;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-}
-
-/* Responsive design */
-@media (max-width: 768px) {
-    .container {
-        margin: 1rem;
-        padding: 1.5rem;
-    }
-    
-    h1 {
-        font-size: 2rem;
-    }
-    
-    .menu-btn {
-        width: 200px;
-        padding: 0.8rem 1.5rem;
-        font-size: 1rem;
-    }
-    
-    .cell {
-        width: 80px;
-        height: 80px;
-        font-size: 2rem;
-    }
-    
-    .game-container {
-        padding: 10px;
-    }
-}
-
-/* Back button styles */
-.back-btn {
-    background: linear-gradient(45deg, #4ecdc4, #45b7d1);
-    border: none;
-    border-radius: 50px;
-    color: white;
-    padding: 12px 24px;
-    font-size: 1.1rem;
-    font-weight: bold;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-    margin-top: 20px;
-    width: 200px;
-    margin: 20px auto 0;
-    outline: none;
-}
-
-.back-btn:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-    background: linear-gradient(45deg, #45b7d1, #4ecdc4);
-}
-
-.back-btn:active {
-    transform: translateY(1px);
-}
-
-/* Online multiplayer styles */
-.online-shell {
-    width: min(1100px, calc(100vw - 2rem));
-    margin: 2rem auto;
-    padding: 1rem 0;
-}
-
-.invite-banner {
-    position: sticky;
-    top: 0.75rem;
-    z-index: 20;
-    display: flex;
-    justify-content: space-between;
+/* ---------- Theme toggle ---------- */
+.theme-toggle {
+    position: fixed;
+    top: var(--space-4);
+    right: var(--space-4);
+    z-index: 50;
+    width: 2.5rem;
+    height: 2.5rem;
+    display: inline-flex;
     align-items: center;
-    gap: 1rem;
-    margin-bottom: 1rem;
-    padding: 0.9rem 1rem;
-    border-radius: 18px;
-    background: rgba(12, 18, 34, 0.94);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    justify-content: center;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--surface-raised);
+    color: var(--text);
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: background-color var(--transition), border-color var(--transition),
+        color var(--transition), transform var(--transition);
+}
+
+.theme-toggle:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    transform: translateY(-1px);
+}
+
+.theme-toggle svg {
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+/* Show the icon for the active theme */
+.icon-sun {
+    display: none;
+}
+
+.icon-moon {
+    display: block;
+}
+
+:root[data-theme="light"] .icon-sun {
+    display: block;
+}
+
+:root[data-theme="light"] .icon-moon {
+    display: none;
+}
+
+/* ---------- Online lobby / match ---------- */
+.online-shell {
+    width: min(1000px, calc(100vw - 2rem));
+    margin: var(--space-5) auto;
+    padding: 0;
 }
 
 .online-card {
-    background: rgba(9, 14, 28, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 24px;
-    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
-    backdrop-filter: blur(18px);
-    padding: 1.5rem;
+    margin-bottom: var(--space-4);
 }
 
 .online-header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 1.25rem;
+    align-items: flex-start;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.online-header h1 {
+    text-align: left;
 }
 
 .helper-text {
-    margin: 0.25rem 0 0;
-    color: rgba(255, 255, 255, 0.78);
+    margin: var(--space-1) 0 0;
+    color: var(--text-muted);
 }
 
 .stack-form {
     display: grid;
-    gap: 0.75rem;
+    gap: var(--space-3);
     max-width: 420px;
-    margin-top: 1rem;
-}
-
-.stack-form label,
-.panel label {
-    font-weight: 700;
-    letter-spacing: 0.01em;
-}
-
-.stack-form input,
-.stack-form select,
-.panel input,
-.panel select,
-.inline-form input {
-    width: 100%;
-    box-sizing: border-box;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.08);
-    color: white;
-    border-radius: 16px;
-    padding: 0.85rem 1rem;
-    font: inherit;
-    outline: none;
-}
-
-.stack-form input::placeholder,
-.inline-form input::placeholder {
-    color: rgba(255, 255, 255, 0.6);
-}
-
-.stack-form input:focus,
-.stack-form select:focus,
-.panel input:focus,
-.panel select:focus,
-.inline-form input:focus {
-    border-color: rgba(78, 205, 196, 0.85);
-    box-shadow: 0 0 0 3px rgba(78, 205, 196, 0.18);
+    margin: var(--space-4) auto 0;
 }
 
 .grid-two {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-    margin: 1rem 0;
+    gap: var(--space-4);
+    margin: var(--space-4) 0;
 }
 
 .panel {
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 20px;
-    padding: 1rem;
+    background: var(--surface-inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.panel h2 {
+    color: var(--text);
+}
+
+.panel select {
+    margin-bottom: var(--space-3);
+    font-weight: 600;
 }
 
 .list-group {
     display: grid;
-    gap: 0.75rem;
+    gap: var(--space-3);
     min-height: 72px;
 }
 
@@ -489,160 +680,177 @@ h1 {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.85rem 1rem;
-    border-radius: 16px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    border: 1px solid var(--border);
 }
 
 .row-subtitle {
-    margin-top: 0.25rem;
-    font-size: 0.92rem;
-    color: rgba(255, 255, 255, 0.72);
+    margin-top: var(--space-1);
+    font-size: var(--text-sm);
+    color: var(--text-muted);
 }
 
 .row-actions {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--space-2);
     flex-wrap: wrap;
     justify-content: flex-end;
-}
-
-.ghost-btn {
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.08);
-    color: white;
-    border-radius: 999px;
-    padding: 0.75rem 1rem;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    font-weight: 700;
-}
-
-.compact-action-btn {
-    width: 100%;
-    margin-top: 0.75rem;
-}
-
-.ghost-btn:hover {
-    transform: translateY(-2px);
-    background: rgba(255, 255, 255, 0.16);
-}
-
-.compact-btn {
-    width: 100%;
-    margin-top: 0.75rem;
 }
 
 .inline-form {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 0.75rem;
-    margin-top: 0.5rem;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
 }
 
 .code-box {
-    margin-top: 0.75rem;
-    padding: 0.9rem 1rem;
-    border-radius: 16px;
-    background: rgba(255, 255, 255, 0.09);
-    border: 1px dashed rgba(255, 255, 255, 0.28);
+    margin-top: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--surface-inset);
+    border: 1px dashed var(--border-strong);
     min-height: 1.5rem;
     font-weight: 700;
-    letter-spacing: 0.03em;
-}
-
-.pill {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.35rem 0.75rem;
-    border-radius: 999px;
-    background: rgba(78, 205, 196, 0.18);
-    color: white;
-    font-size: 0.85rem;
-    font-weight: 700;
+    letter-spacing: 0.06em;
+    word-break: break-all;
 }
 
 .empty-state {
-    padding: 0.75rem 0.25rem;
-    color: rgba(255, 255, 255, 0.7);
+    padding: var(--space-2) var(--space-1);
+    color: var(--text-muted);
 }
 
 .status-message {
-    margin-top: 1rem;
+    margin-top: var(--space-4);
     min-height: 1.5rem;
-    color: rgba(255, 255, 255, 0.88);
+    color: var(--text-muted);
 }
 
 .status-message.error {
-    color: #ff9e9e;
+    color: var(--danger);
+    font-weight: 600;
+}
+
+/* Invite banner */
+.invite-banner {
+    position: sticky;
+    top: var(--space-3);
+    z-index: 20;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-lg);
 }
 
 .invite-banner .row-subtitle {
-    margin-top: 0.15rem;
+    margin-top: var(--space-1);
 }
 
-.hidden {
-    display: none !important;
+/* Banner actions: Accept gets primary emphasis, Decline stays muted.
+   (Scoped here so the banner buttons keep their plain .ghost-btn class —
+   the lobby script wires them by ID, and .accept-invite-btn /
+   .secondary-invite-btn queries would double-bind them.) */
+.invite-banner #invite-banner-accept {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+}
+
+.invite-banner #invite-banner-accept:hover {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+}
+
+.invite-banner #invite-banner-decline {
+    color: var(--text-muted);
+}
+
+.invite-banner #invite-banner-decline:hover {
+    color: var(--text);
+    background: var(--surface-inset);
+    border-color: var(--border-strong);
+}
+
+/* Online match page */
+.online-game-container {
+    max-width: 640px;
 }
 
 .room-meta {
-    margin: 0.5rem 0 1rem;
-    color: rgba(255, 255, 255, 0.78);
-    font-size: 0.96rem;
+    margin: var(--space-2) 0 var(--space-4);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
 }
 
-.online-game-container {
-    max-width: 760px;
-}
+/* ---------- Responsive ---------- */
+@media (max-width: 640px) {
+    .online-shell {
+        width: calc(100vw - 1.5rem);
+        margin: var(--space-3) auto;
+    }
 
-.cell.clickable {
-    outline: 2px solid rgba(78, 205, 196, 0.35);
-}
+    .online-card,
+    .game-container,
+    .menu-container {
+        padding: var(--space-4);
+    }
 
-@media (max-width: 900px) {
+    .online-header {
+        flex-direction: column;
+    }
+
     .grid-two {
         grid-template-columns: 1fr;
     }
 
-    .online-header {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-}
-
-@media (max-width: 640px) {
-    .online-shell {
-        width: min(100vw - 1rem, 1100px);
-        margin: 0.5rem auto;
-    }
-
     .invite-banner {
         position: fixed;
-        top: 0.5rem;
-        left: 0.5rem;
-        right: 0.5rem;
-        align-items: flex-start;
+        top: var(--space-2);
+        left: var(--space-2);
+        right: var(--space-2);
         flex-direction: column;
+        align-items: stretch;
     }
 
-    .online-card {
-        padding: 1rem;
-        border-radius: 18px;
+    .invite-banner .row-actions {
+        justify-content: flex-end;
+    }
+
+    .list-row {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .row-actions {
+        justify-content: flex-start;
     }
 
     .inline-form {
         grid-template-columns: 1fr;
     }
 
-    .list-row {
-        align-items: flex-start;
-        flex-direction: column;
+    .theme-toggle {
+        top: var(--space-2);
+        right: var(--space-2);
     }
+}
 
-    .row-actions {
-        justify-content: flex-start;
+/* ---------- Motion preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition: none !important;
+        animation: none !important;
     }
 }
